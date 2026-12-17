@@ -14,6 +14,8 @@ import io
 import numpy as np
 from PIL import Image
 
+from .preprocess import UnsupportedImageFormatError, open_uploaded_image
+
 _SESSION = None
 
 
@@ -27,10 +29,13 @@ def _session():
 
 def photo_to_silhouette(image_bytes: bytes, out_w: int = 768, out_h: int = 1024,
                         frac: float = 0.88) -> bytes | None:
-    """Original photo -> canonically-framed binary silhouette PNG. None if no person."""
+    """Original photo -> canonically-framed binary silhouette PNG. None if no person.
+
+    Raises UnsupportedImageFormatError for anything that is not JPEG/PNG/WebP.
+    """
     try:
         from rembg import remove
-        cut = remove(Image.open(io.BytesIO(image_bytes)).convert("RGB"), session=_session())
+        cut = remove(open_uploaded_image(image_bytes).convert("RGB"), session=_session())
         binary = np.asarray(cut.split()[-1]) > 127
         ys, xs = np.where(binary)
         if len(ys) < 50:
@@ -47,6 +52,8 @@ def photo_to_silhouette(image_bytes: bytes, out_w: int = 768, out_h: int = 1024,
         out = io.BytesIO()
         Image.fromarray(arr, "L").save(out, format="PNG")
         return out.getvalue()
+    except UnsupportedImageFormatError:
+        raise
     except Exception:
         return None
 

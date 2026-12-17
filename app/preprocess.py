@@ -41,9 +41,28 @@ from typing import Callable, Literal, Optional
 
 import numpy as np
 import torch
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 
 PreprocessMode = Literal["legacy", "letterbox"]
+
+# Only these decoders ever see uploaded bytes. The declared content-type is just
+# a label; without this list Pillow picks the decoder from the content and
+# reaches TIFF, JPEG 2000, SPIDER, FlashPix... (GHSA-78g4-xqwv-q3g8 and others).
+# MPO (multi-frame phone JPEG) is still opened through the JPEG entry.
+ALLOWED_UPLOAD_FORMATS = ("JPEG", "PNG", "WEBP")
+
+
+class UnsupportedImageFormatError(ValueError):
+    """Uploaded bytes are not a JPEG, PNG or WebP image."""
+
+
+def open_uploaded_image(image_bytes: bytes) -> Image.Image:
+    """Open user-supplied bytes, refusing any decoder outside the allow-list."""
+    try:
+        return Image.open(io.BytesIO(image_bytes), formats=ALLOWED_UPLOAD_FORMATS)
+    except UnidentifiedImageError as exc:
+        raise UnsupportedImageFormatError("image content must be JPEG, PNG or WebP") from exc
+
 
 # A function that takes a PIL RGB image and returns a single-channel PIL mask
 # (mode "L") with the SAME convention used at training time. Optional.
@@ -85,7 +104,7 @@ def preprocess_image(
     segment          -> optional callable producing a training-matched mask;
                         applied BEFORE resizing so the model sees a silhouette.
     """
-    img = Image.open(io.BytesIO(image_bytes))
+    img = open_uploaded_image(image_bytes)
 
     if segment is not None:
         mask = segment(img.convert("RGB"))   # caller guarantees the convention

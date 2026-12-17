@@ -14,6 +14,7 @@ from .config import settings
 from .dependencies import LoadedModels, set_models, get_models
 from .inference import load_stage_a, load_stage_b, run_inference
 from .models import AnalysisResponse
+from .preprocess import UnsupportedImageFormatError
 
 logger = logging.getLogger("bodyscan")
 
@@ -108,6 +109,10 @@ async def analyze(
             height_cm=height_cm,
             weight_kg=weight_kg,
             gender=gender,
+        )
+    except UnsupportedImageFormatError:
+        raise HTTPException(
+            400, "front_image and side_image must be JPEG, PNG or WebP images (file content checked)",
         )
     except Exception as e:
         logger.exception("Inference failed")
